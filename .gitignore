@@ -1,0 +1,34 @@
+backend/target/
+frontend/dist/
+frontend/node_modules/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+.idea/
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
+release/
+*.dump
+# STS / Eclipse
+.metadata/
+*.launch
+.factorypath
+
+# Local Spring Boot configuration
+application-local.*
+application-secret.*
+
+# Credentials and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
