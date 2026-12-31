@@ -4,6 +4,9 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -14,12 +17,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+@Tag(name = "Sajtovi i članovi")
 @RestController
 @RequestMapping("/api/v1/sites")
 class SiteController {
-    record NewSite(@NotBlank @Size(max=100) String name) {}
-    record Address(@NotBlank @Email @Size(max=254) String email) {}
-    record Member(UUID id, String displayName, String email, String role) {}
+    record NewSite(@Schema(example="Moj sajt") @NotBlank @Size(max=100) String name) {}
+    record Address(@Schema(example="urednik@example.test") @NotBlank @Email @Size(max=254) String email) {}
+    record Member(UUID id, String displayName, String email,
+                  @Schema(allowableValues={"OWNER","EDITOR"}) String role) {}
 
     private final SiteAccess sites;
     private final JdbcClient db;
@@ -29,12 +34,16 @@ class SiteController {
         this.db = db;
     }
 
+    @Operation(operationId = "createSite", summary = "Napravi novi sajt",
+            description = "Prijavljeni korisnik postaje OWNER novog sajta.")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     SiteAccess.Site create(@Valid @RequestBody NewSite input, Principal principal) {
         return sites.create(input.name(), SiteAccess.user(principal));
     }
 
+    @Operation(operationId = "listMembers", summary = "Pregledaj članove sajta",
+            description = "Samo OWNER. Polje id je identifikator korisnika.")
     @GetMapping("/{site}/members")
     List<Member> members(@PathVariable UUID site, Principal principal) {
         sites.owner(site, principal);
@@ -45,6 +54,8 @@ class SiteController {
                 """).param(site).query(Member.class).list();
     }
 
+    @Operation(operationId = "addEditor", summary = "Dodaj urednika",
+            description = "Samo OWNER. Korisnik već mora imati nalog. Član dobija ulogu EDITOR na ovom sajtu.")
     @PostMapping("/{site}/members")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -62,6 +73,8 @@ class SiteController {
         }
     }
 
+    @Operation(operationId = "removeEditor", summary = "Ukloni urednika",
+            description = "Samo OWNER. Koristi id člana. Pristup se ukida i u aktivnoj sesiji.")
     @DeleteMapping("/{site}/members/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
