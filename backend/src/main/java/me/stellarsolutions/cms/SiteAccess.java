@@ -3,6 +3,7 @@ package me.stellarsolutions.cms;
 import java.security.Principal;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -11,7 +12,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SiteAccess {
-    record Site(UUID id, String name, String role) {}
+    record Site(UUID id, String name, @Schema(allowableValues={"OWNER","EDITOR"}) String role) {}
 
     private final JdbcClient db;
 

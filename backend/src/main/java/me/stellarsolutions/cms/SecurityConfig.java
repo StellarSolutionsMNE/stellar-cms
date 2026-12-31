@@ -5,8 +5,10 @@ import java.util.Locale;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -19,6 +21,10 @@ import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
 class SecurityConfig {
+    private static final String[] DOCS = {
+            "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml"
+    };
+
     @Bean
     PasswordEncoder passwords() {
         return new Pbkdf2PasswordEncoder("", 16, 600_000,
@@ -39,10 +45,28 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain web(HttpSecurity http) throws Exception {
+    @Order(1)
+    SecurityFilterChain apiDocumentationChain(HttpSecurity http,
+            @Value("${cms.api-docs}") boolean enabled) throws Exception {
+        http.securityMatcher(DOCS)
+            .authorizeHttpRequests(auth -> {
+                if (enabled) auth.requestMatchers(HttpMethod.GET, DOCS).permitAll();
+                auth.anyRequest().denyAll();
+            })
+            .requestCache(cache -> cache.disable())
+            .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
+                    "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+                    + "form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")));
+        return http.build();
+    }
+
+    @Bean
+    SecurityFilterChain web(HttpSecurity http,
+            @Value("${server.servlet.session.cookie.name}") String sessionCookie) throws Exception {
         // The SPA obtains a session-bound CSRF token before the first POST and after login.
         http.authorizeHttpRequests(auth -> auth
                     .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD).permitAll()
+                    .requestMatchers("/webjars/swagger-ui/**").denyAll()
                     .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/stellar.svg",
                             "/api/v1/auth/csrf", "/api/v1/delivery/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login").permitAll()
@@ -55,7 +79,7 @@ class SecurityConfig {
                     .successHandler((req, res, auth) -> res.setStatus(204))
                     .failureHandler((req, res, e) -> error(res, 401, "Pogrešna e-mail adresa ili lozinka.")))
             .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")
-                    .deleteCookies("STELLAR_CMS_SESSION")
+                    .deleteCookies(sessionCookie)
                     .logoutSuccessHandler((req, res, auth) -> res.setStatus(204)))
             .exceptionHandling(errors -> errors
                     .authenticationEntryPoint((req, res, e) -> error(res, 401, "Prijavi se da nastaviš."))

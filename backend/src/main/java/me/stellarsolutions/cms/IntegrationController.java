@@ -11,6 +11,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,7 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1")
 class IntegrationController {
-    record KeyInput(@NotBlank @Size(max=80) String label) {}
+    record KeyInput(@Schema(example="Next.js") @NotBlank @Size(max=80) String label) {}
     record KeyInfo(UUID id, String label, String prefix, OffsetDateTime createdAt) {}
     record NewKey(UUID id, String token) {}
     record Entry(String title, String slug, OffsetDateTime publishedAt) {}
@@ -38,6 +41,8 @@ class IntegrationController {
         this.sites = sites;
     }
 
+    @Operation(operationId = "listKeys", summary = "Pregledaj aktivne ključeve", tags = "API ključevi",
+            description = "Samo OWNER. Vraća se prefiks svakog ključa.")
     @GetMapping("/sites/{site}/keys")
     List<KeyInfo> list(@PathVariable UUID site, Principal principal) {
         sites.owner(site, principal);
@@ -47,6 +52,8 @@ class IntegrationController {
                 """).param(site).query(KeyInfo.class).list();
     }
 
+    @Operation(operationId = "issueKey", summary = "Izdaj ključ za jedan sajt", tags = "API ključevi",
+            description = "Samo OWNER. Token je vidljiv samo u ovom odgovoru. Čuvaj ga na serveru.")
     @PostMapping("/sites/{site}/keys")
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -62,6 +69,8 @@ class IntegrationController {
         return new NewKey(id, token);
     }
 
+    @Operation(operationId = "revokeKey", summary = "Opozovi ključ", tags = "API ključevi",
+            description = "Samo OWNER. Koristi id ključa. Opoziv se primjenjuje odmah.")
     @DeleteMapping("/sites/{site}/keys/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
@@ -72,14 +81,20 @@ class IntegrationController {
     }
 
     // The key alone determines the site, regardless of a browser's session.
+    @Operation(operationId = "listPublished", summary = "Pregledaj objavljene stranice", tags = "Delivery",
+            description = "Bearer ključ određuje sajt. Sesija ne daje pristup nacrtima preko ovog API-ja.")
     @GetMapping("/delivery/pages")
-    List<Entry> published(@RequestHeader(value="Authorization", required=false) String header) {
+    List<Entry> published(@Parameter(hidden=true)
+                          @RequestHeader(value="Authorization", required=false) String header) {
         return db.sql("select title,slug,published_at from cms.publication where site_id=? order by slug")
                 .param(authorize(header)).query(Entry.class).list();
     }
 
+    @Operation(operationId = "readPublished", summary = "Preuzmi objavljeni sadržaj", tags = "Delivery",
+            description = "Pošalji Bearer ključ i objavljenu putanju, na primjer o-nama.")
     @GetMapping("/delivery/pages/{slug}")
-    PublishedPage published(@RequestHeader(value="Authorization", required=false) String header,
+    PublishedPage published(@Parameter(hidden=true)
+                            @RequestHeader(value="Authorization", required=false) String header,
                             @PathVariable String slug) {
         return db.sql("select title,slug,body,published_at from cms.publication where site_id=? and slug=?")
                 .params(authorize(header), slug).query(PublishedPage.class).optional().orElseThrow(ApiErrors::missing);

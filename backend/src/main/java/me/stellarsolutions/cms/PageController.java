@@ -5,6 +5,9 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.HttpStatus;
@@ -13,17 +16,24 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+@Tag(name = "Stranice")
 @RestController
 @RequestMapping("/api/v1/sites/{site}/pages")
 class PageController {
-    record Edit(@NotBlank @Size(max=160) String title,
-                @NotBlank @Size(max=140) @Pattern(regexp="[a-z0-9]+(-[a-z0-9]+)*") String slug,
-                @NotNull @Size(max=100000) String body, Long version, boolean publish) {}
+    record Edit(@Schema(example="O nama") @NotBlank @Size(max=160) String title,
+                @Schema(example="o-nama") @NotBlank @Size(max=140) @Pattern(regexp="[a-z0-9]+(-[a-z0-9]+)*") String slug,
+                @Schema(example="## Naš tim") @NotNull @Size(max=100000) String body,
+                @Schema(description="Za PUT pošalji trenutnu verziju. POST ignoriše ovo polje.", example="1") Long version,
+                @Schema(defaultValue="false", description="Za objavu je potreban sadržaj.") boolean publish) {}
 
-    record Summary(UUID id, String title, String slug, long version, String status,
+    record Summary(UUID id, String title, String slug, long version,
+                   @Schema(allowableValues={"DRAFT","PUBLISHED","CHANGED"}) String status,
                    String updatedBy, OffsetDateTime updatedAt) {}
-    record Page(UUID id, String title, String slug, String body, long version, String status,
-                String updatedBy, OffsetDateTime updatedAt, String publishedSlug, OffsetDateTime publishedAt) {}
+    record Page(UUID id, String title, String slug, String body, long version,
+                @Schema(allowableValues={"DRAFT","PUBLISHED","CHANGED"}) String status,
+                String updatedBy, OffsetDateTime updatedAt,
+                @Schema(types={"string","null"}) String publishedSlug,
+                @Schema(types={"string","null"}, format="date-time") OffsetDateTime publishedAt) {}
 
     private static final String FIELDS = """
             select p.id,p.title,p.slug,p.version,p.updated_at,a.display_name as updated_by,
@@ -45,6 +55,8 @@ class PageController {
         this.sites = sites;
     }
 
+    @Operation(operationId = "listPages", summary = "Pregledaj stranice",
+            description = "OWNER i EDITOR. Statusi su DRAFT, PUBLISHED i CHANGED. Posljednji znači da postoje neobjavljene izmjene.")
     @GetMapping
     List<Summary> list(@PathVariable UUID site, Principal principal) {
         sites.member(site, principal);
@@ -52,12 +64,16 @@ class PageController {
                 .param(site).query(Summary.class).list();
     }
 
+    @Operation(operationId = "readPage", summary = "Otvori radnu verziju",
+            description = "OWNER i EDITOR. Polja publishedSlug i publishedAt opisuju posljednju aktivnu objavu.")
     @GetMapping("/{id}")
     Page read(@PathVariable UUID site, @PathVariable UUID id, Principal principal) {
         sites.member(site, principal);
         return find(site, id);
     }
 
+    @Operation(operationId = "createPage", summary = "Napravi stranicu",
+            description = "OWNER i EDITOR. Početna verzija je 1. Za trenutnu objavu pošalji publish=true.")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
@@ -71,6 +87,8 @@ class PageController {
         return find(site, id);
     }
 
+    @Operation(operationId = "savePage", summary = "Sačuvaj izmjene ili objavi",
+            description = "OWNER i EDITOR. Obavezna je trenutna verzija. Uz publish=false ranija objava ostaje nepromijenjena.")
     @PutMapping("/{id}")
     @Transactional
     Page save(@PathVariable UUID site, @PathVariable UUID id, @Valid @RequestBody Edit input, Principal principal) {
@@ -85,6 +103,8 @@ class PageController {
         return find(site, id);
     }
 
+    @Operation(operationId = "unpublishPage", summary = "Povuci objavu",
+            description = "OWNER i EDITOR. Šalje se trenutna verzija u upitu. Nacrt ostaje i dobija novu verziju.")
     @DeleteMapping("/{id}/publication")
     @Transactional
     Page unpublish(@PathVariable UUID site, @PathVariable UUID id, @RequestParam long version, Principal principal) {
@@ -97,6 +117,8 @@ class PageController {
         return find(site, id);
     }
 
+    @Operation(operationId = "deletePage", summary = "Obriši neobjavljenu stranicu",
+            description = "Samo OWNER. Prvo povuci objavu, pa pošalji novu vrijednost version u upitu.")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional

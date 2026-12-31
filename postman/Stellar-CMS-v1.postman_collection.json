@@ -1,0 +1,1599 @@
+{
+  "info": {
+    "name": "Stellar CMS v1 · Izolovani API testovi",
+    "description": "Pokreni CmsApiSandbox iz src/test/java na računaru B. U Desktop Runneru pokreni sve foldere redom, sa uključenim kolačićima. Privremeni nalozi i ključevi važe samo za ovu probu. Kolekcija provjerava oznaku testnog servera i radi samo na portu 18081.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:18081",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const local = 'http://127.0.0.1:18081';",
+          "const first = pm.info.requestName.startsWith('01.');",
+          "const ready = pm.variables.get('cmsSandbox') === 'temporary';",
+          "if (pm.variables.get('baseUrl') !== local || (!first && !ready)) {",
+          "    pm.test('Pokreni cijelu kolekciju uz CmsApiSandbox na portu 18081', () => pm.expect.fail('Nema potvrde testnog servera.'));",
+          "    pm.execution.setNextRequest(null);",
+          "    pm.execution.skipRequest();",
+          "} else if (first) {",
+          "    pm.variables.unset('cmsSandbox');",
+          "    for (const user of ['owner', 'editor']) {",
+          "        pm.variables.set(user + 'Email', pm.variables.replaceIn('{{$guid}}') + '@example.test');",
+          "        pm.variables.set(user + 'Password', pm.variables.replaceIn('{{$guid}}'));",
+          "    }",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const expected = Number(pm.info.requestName.match(/\\[(\\d{3})\\]$/)[1]);",
+          "pm.test('HTTP ' + expected, () => pm.response.to.have.status(expected));",
+          "if (pm.response.code !== expected) pm.execution.setNextRequest(null);"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1 · Sesija i registracija",
+      "item": [
+        {
+          "name": "01. Provjeri testni server i preuzmi CSRF [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(false);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02. Profil bez sesije [401]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          }
+        },
+        {
+          "name": "03. Registracija bez CSRF [403]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/signup",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Owner\",\n  \"email\": \"{{ownerEmail}}\",\n  \"password\": \"{{ownerPassword}}\",\n  \"siteName\": \"Owner demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "04. Vlasnik [201]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/signup",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Owner\",\n  \"email\": \"{{ownerEmail}}\",\n  \"password\": \"{{ownerPassword}}\",\n  \"siteName\": \"Owner demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "05. Duplikat e-mail adrese [409]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/signup",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Owner\",\n  \"email\": \"{{ownerEmail}}\",\n  \"password\": \"{{ownerPassword}}\",\n  \"siteName\": \"Owner demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "06. Drugi korisnik [201]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/signup",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Editor\",\n  \"email\": \"{{editorEmail}}\",\n  \"password\": \"{{editorPassword}}\",\n  \"siteName\": \"Editor demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "07. Pogrešna lozinka [401]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{ownerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{editorPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08. Prijava · owner [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{ownerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "09. Obnovi CSRF za prijavljeni nalog [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(true);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Vlasnik i prvi sajt [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.sites).to.have.length(1); pm.expect(cmsResult.sites[0].role).to.equal('OWNER'); });",
+                  "pm.variables.set('cmsSite', cmsResult.sites[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. Novi sajt istog vlasnika [201]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sites",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Drugi sajt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.role).to.equal('OWNER'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 · Stranice i Delivery",
+      "item": [
+        {
+          "name": "12. Nacrt [201]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Naš tim\",\n  \"slug\": \"nas-tim\",\n  \"body\": \"Nacrt\",\n  \"version\": 1,\n  \"publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.status).to.equal('DRAFT'); pm.expect(cmsResult.version).to.equal(1); });",
+                  "pm.variables.set('cmsPage', cmsResult.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Lista stranica [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult[0].id).to.equal(pm.variables.get('cmsPage')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14. Čitanje nacrta [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.body).to.equal('Nacrt'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15. Izdaj privremeni ključ [201]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/keys",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Postman sandbox\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const key = pm.response.json();",
+                  "pm.test('Ključ je izdat', () => pm.expect(key.token).to.match(/^scms_[A-Za-z0-9_-]{43}$/));",
+                  "pm.variables.set('cmsDelivery', key.token);",
+                  "pm.variables.set('cmsKey', key.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16. Lista ključeva bez tokena [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/keys",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult[0]).not.to.have.property('token'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17. Sesija ne zamjenjuje API ključ [401]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/delivery/pages",
+            "header": []
+          }
+        },
+        {
+          "name": "18. Nacrt je skriven [404]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/delivery/pages/nas-tim",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cmsDelivery}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "19. Objavi stranicu [200]",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Naš tim\",\n  \"slug\": \"nas-tim\",\n  \"body\": \"Javna verzija\",\n  \"version\": 1,\n  \"publish\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.status).to.equal('PUBLISHED'); pm.expect(cmsResult.version).to.equal(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20. Odbij staru verziju [409]",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Naš tim\",\n  \"slug\": \"nas-tim\",\n  \"body\": \"Stari zapis\",\n  \"version\": 1,\n  \"publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "21. Sačuvaj privatnu izmjenu [200]",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Naš tim\",\n  \"slug\": \"nas-tim\",\n  \"body\": \"Privatna verzija\",\n  \"version\": 2,\n  \"publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.status).to.equal('CHANGED'); pm.expect(cmsResult.version).to.equal(3); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "22. Javna lista [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/delivery/pages",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cmsDelivery}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult).to.have.length(1); pm.expect(cmsResult[0].slug).to.equal('nas-tim'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "23. API i dalje vraća objavljeni sadržaj [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/delivery/pages/nas-tim",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cmsDelivery}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.body).to.equal('Javna verzija'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "24. Odjava [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "25. Provjeri testni server i preuzmi CSRF [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(false);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3 · Izolacija sajtova i uloge",
+      "item": [
+        {
+          "name": "26. Prijava · editor [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{editorEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{editorPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "27. Obnovi CSRF za prijavljeni nalog [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(true);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "28. Drugi korisnik vidi samo svoj sajt [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.sites).to.have.length(1); pm.expect(cmsResult.sites[0].id).not.to.equal(pm.variables.get('cmsSite')); });",
+                  "pm.variables.set('cmsEditor', cmsResult.user.id);",
+                  "pm.variables.set('cmsOtherSite', cmsResult.sites[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "29. Tuđi sajt [404]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages",
+            "header": []
+          }
+        },
+        {
+          "name": "30. Tuđa stranica pod mojim sajtom [404]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsOtherSite}}/pages/{{cmsPage}}",
+            "header": []
+          }
+        },
+        {
+          "name": "31. Izmjena bez članstva [404]",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Naš tim\",\n  \"slug\": \"nas-tim\",\n  \"body\": \"Zabranjen upis\",\n  \"version\": 3,\n  \"publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "32. Tuđi ključevi [404]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/keys",
+            "header": []
+          }
+        },
+        {
+          "name": "33. Odjava [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "34. Provjeri testni server i preuzmi CSRF [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(false);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "35. Prijava · owner [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{ownerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "36. Obnovi CSRF za prijavljeni nalog [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(true);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "37. Dodaj urednika [201]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/members",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{editorEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "38. Članovi [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/members",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.find(m => m.id === pm.variables.get('cmsEditor')).role).to.equal('EDITOR'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "39. Odjava [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "40. Provjeri testni server i preuzmi CSRF [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(false);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "41. Prijava · editor [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{editorEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{editorPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "42. Obnovi CSRF za prijavljeni nalog [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(true);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "43. Urednik vidi radnu verziju [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.body).to.equal('Privatna verzija'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "44. Urednik čuva izmjenu [200]",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Naš tim\",\n  \"slug\": \"nas-tim\",\n  \"body\": \"Izmjena urednika\",\n  \"version\": 3,\n  \"publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.version).to.equal(4); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "45. Urednik ne upravlja članovima [403]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/members",
+            "header": []
+          }
+        },
+        {
+          "name": "46. Urednik ne izdaje ključ [403]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/keys",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Zabranjeno\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "47. Urednik ne briše stranicu [403]",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}?version=4",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "48. Odjava [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "49. Provjeri testni server i preuzmi CSRF [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(false);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4 · Povlačenje objave, opoziv i odjava",
+      "item": [
+        {
+          "name": "50. Prijava · owner [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{ownerEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ownerPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "51. Obnovi CSRF za prijavljeni nalog [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(true);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "52. Ukloni urednika [204]",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/members/{{cmsEditor}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "53. Objavljena stranica se ne može obrisati [409]",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}?version=4",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "54. Povuci objavu [200]",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}/publication?version=4",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const cmsResult = pm.response.json();",
+                  "pm.test('Provjera odgovora', () => { pm.expect(cmsResult.status).to.equal('DRAFT'); pm.expect(cmsResult.version).to.equal(5); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "55. Povučena objava više nije dostupna [404]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/delivery/pages/nas-tim",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cmsDelivery}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "56. Obriši nacrt [204]",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages/{{cmsPage}}?version=5",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "57. Opozovi ključ [204]",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/keys/{{cmsKey}}",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "58. Opozvani ključ više ne važi [401]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/delivery/pages",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cmsDelivery}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "59. Odjava [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "60. Provjeri testni server i preuzmi CSRF [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(false);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "61. Prijava · editor [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "email",
+                  "value": "{{editorEmail}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{editorPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "62. Obnovi CSRF za prijavljeni nalog [200]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/csrf",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const info = pm.response.json();",
+                  "const marker = pm.response.headers.get('X-Stellar-CMS-Sandbox');",
+                  "pm.test('Privremena baza, sesija i token', () => {",
+                  "    pm.expect(marker).to.equal('temporary');",
+                  "    pm.expect(info.header).to.equal('X-CSRF-TOKEN');",
+                  "    pm.expect(info.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(info.signedIn).to.equal(true);",
+                  "    pm.expect(info.signupEnabled).to.equal(true);",
+                  "});",
+                  "if (marker === 'temporary' && info.header === 'X-CSRF-TOKEN' && info.token) {",
+                  "    pm.variables.set('cmsSandbox', marker);",
+                  "    pm.variables.set('cmsCsrf', info.token);",
+                  "} else {",
+                  "    pm.variables.unset('cmsSandbox');",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "63. Poslije ukidanja članstva sajt je skriven [404]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/sites/{{cmsSite}}/pages",
+            "header": []
+          }
+        },
+        {
+          "name": "64. Završi sesiju [204]",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/auth/logout",
+            "header": [
+              {
+                "key": "X-CSRF-TOKEN",
+                "value": "{{cmsCsrf}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "65. Profil poslije odjave [401]",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me",
+            "header": []
+          }
+        }
+      ]
+    }
+  ]
+}
